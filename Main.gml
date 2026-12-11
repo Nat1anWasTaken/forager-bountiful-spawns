@@ -4,6 +4,7 @@
 // 1. Passive: every time Forager naturally spawns a resource (OnResourceSpawn), spawn a few
 //    more through the same natural path, ResourceSpawn(ResourceSnapshot()). What appears and
 //    where is still decided by the game, and once its resource cap is reached, we stop too.
+//    The extras are queued and spawned on the next system step, never inside the event.
 // 2. Spawn wave hotkey (default G): run several natural spawns at once, plus a few mobs.
 //    The modding API has no "natural mob spawn" call, so mobs are approximated: a legal tile
 //    is picked by the game's natural resource placement, and a mob type that currently lives
@@ -29,7 +30,8 @@ global.bsWaveMobs    = 3;  // mobs per hotkey press
 global.bsKey         = ord("G"); // -1 disables the hotkey
 global.bsKeyName     = "G";
 
-global.bsBudget       = global.bsBudgetMax;
+global.bsPendingExtra = 0;     // natural extras queued by OnResourceSpawn, spawned in OnSystemStep
+global.bsPendingBerry = 0;     // berry extras queued the same way
 global.bsSpawning     = false; // our own spawns fire OnResourceSpawn too; guard against recursion
 global.bsTotal        = 0;
 global.bsWaveCooldown = 0;
@@ -47,9 +49,26 @@ Trace("[Bountiful Spawns] loaded");
 BsPrintStatus();
 
 #define OnSystemStep
-// Refill the budget each system step. Buying an island fires a burst of
-// OnResourceSpawn events; the budget keeps that from flooding the island or lagging.
-global.bsBudget = global.bsBudgetMax;
+// Spawn the extras that OnResourceSpawn queued, at most bsBudgetMax per step (~1/3 s).
+// Never spawn from inside OnResourceSpawn itself: buying an island fires a burst of those
+// events while the game is still placing resources, and calling ResourceSnapshot/ResourceSpawn
+// in the middle of that crashed the game (access violation).
+if (!instance_exists(objPlayer)) exit;
+if (instance_exists(parMenu)) exit; // wait until the purchase screen is closed
+
+var _budget = global.bsBudgetMax;
+global.bsSpawning = true;
+while (_budget > 0 && global.bsPendingExtra > 0) {
+	BsSpawnOne(undefined);
+	global.bsPendingExtra -= 1;
+	_budget -= 1;
+}
+while (_budget > 0 && global.bsPendingBerry > 0) {
+	BsSpawnOne(Spawn.Bush);
+	global.bsPendingBerry -= 1;
+	_budget -= 1;
+}
+global.bsSpawning = false;
 
 #define OnStep
 if (global.bsWaveCooldown > 0) global.bsWaveCooldown -= 1;
@@ -62,25 +81,15 @@ global.bsWaveCooldown = 30; // ~0.5 s between waves
 BsWave();
 
 #define OnResourceSpawn(inst)
+// Only queue extras here; OnSystemStep spawns them once the game has finished its own spawn.
 if (global.bsSpawning) exit;
 if (!instance_exists(objPlayer)) exit;
-if (global.bsBudget <= 0) exit;
 
-global.bsSpawning = true;
-
-var _i;
-for (_i = 0; _i < global.bsRandomExtra; _i++) {
-	if (global.bsBudget <= 0) break;
-	BsSpawnOne(undefined);
-	global.bsBudget -= 1;
-}
-for (_i = 0; _i < global.bsBerryExtra; _i++) {
-	if (global.bsBudget <= 0) break;
-	BsSpawnOne(Spawn.Bush);
-	global.bsBudget -= 1;
-}
-
-global.bsSpawning = false;
+// Cap the queue at one step's budget so an island purchase burst doesn't pile up
+// a long backlog (extras past the cap are dropped, same as the old per-step budget).
+global.bsPendingExtra = min(global.bsPendingExtra + global.bsRandomExtra, global.bsBudgetMax);
+global.bsPendingBerry = min(global.bsPendingBerry + global.bsBerryExtra,
+	max(0, global.bsBudgetMax - global.bsPendingExtra));
 
 #define BsSpawnOne(type)
 // Fresh snapshot per spawn so two spawns never land on the same tile.
@@ -213,7 +222,6 @@ BsPrintStatus();
 
 #define BsCmdBudget(args)
 global.bsBudgetMax = max(1, BsParseCount(args, global.bsBudgetMax, 50));
-global.bsBudget = global.bsBudgetMax;
 BsPrintStatus();
 
 #define BsCmdWave(args)
