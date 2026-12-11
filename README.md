@@ -31,3 +31,7 @@ Settings changed by command reset on recompile or game restart.
 ## Install
 
 This folder is the mod. Put it at `%LOCALAPPDATA%\Forager\mods\BountifulSpawns\`, then in Forager's main menu open the modding menu, switch the mod from **OFF** to **ON**, and press **COMPILE**. If it does nothing, check `%LOCALAPPDATA%\Forager\error.log`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
