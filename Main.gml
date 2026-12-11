@@ -165,12 +165,7 @@ with (parCritter) {
 with (parEnemy) {
 	if (!object_is_ancestor(object_index, parBoss)) ds_map_set(_seen, object_index, true);
 }
-var _types = [];
-var _k = ds_map_find_first(_seen);
-while (!is_undefined(_k)) {
-	array_push(_types, _k);
-	_k = ds_map_find_next(_seen, _k);
-}
+var _types = ds_map_keys(_seen);
 ds_map_destroy(_seen);
 return _types;
 
@@ -183,11 +178,11 @@ if (ds_map_exists(map, name)) {
 
 #define BsTallyText(map)
 var _out = "";
-var _k = ds_map_find_first(map);
-while (!is_undefined(_k)) {
+var _keys = ds_map_keys(map);
+var _i;
+for (_i = 0; _i < array_length(_keys); _i++) {
 	if (_out != "") _out += ", ";
-	_out += string(_k) + " x" + string(ds_map_find_value(map, _k));
-	_k = ds_map_find_next(map, _k);
+	_out += string(_keys[_i]) + " x" + string(ds_map_find_value(map, _keys[_i]));
 }
 if (_out == "") _out = "none";
 return _out;
