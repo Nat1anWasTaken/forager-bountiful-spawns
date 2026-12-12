@@ -6,9 +6,11 @@
 //    where is still decided by the game, and once its resource cap is reached, we stop too.
 //    The extras are queued and spawned on the next system step, never inside the event.
 // 2. Spawn wave hotkey (default G): run several natural spawns at once, plus a few mobs.
-//    The modding API has no "natural mob spawn" call, so mobs are approximated: a legal tile
-//    is picked by the game's natural resource placement, and a mob type that currently lives
-//    in your world (any non-boss critter or enemy near you) is placed there.
+//    The modding API has no "natural mob spawn" call, so mobs are approximated: a random
+//    non-boss critter or enemy that is active near you is copied, and the copy is placed
+//    where that mob stands, so it always lands on ground a mob can already be on.
+//    Nothing is spawned and then destroyed: destroying a freshly spawned resource left a
+//    dead instance in the game's cull list and crashed WorldControl (ProcessCulls).
 //
 // In-game commands (press t to open the console):
 //   /bsextra <n>     extra natural spawns per natural spawn (0-20)
@@ -126,26 +128,19 @@ for (_i = 0; _i < global.bsWaveRes; _i++) {
 
 var _mobTally = ds_map_create();
 var _mobCount = 0;
-var _types = BsMobTypes();
-var _typeCount = array_length(_types);
-if (_typeCount > 0) {
-	var _spot, _sx, _sy, _sd, _obj;
+var _mobs = BsActiveMobs();
+var _mobAvail = array_length(_mobs);
+if (_mobAvail > 0) {
+	var _src, _obj;
 	for (_i = 0; _i < global.bsWaveMobs; _i++) {
-		// Borrow a legal tile from the game's natural placement, then put a mob there instead.
-		_spot = BsSpawnOne(undefined);
-		if (!is_undefined(_spot)) {
-			if (instance_exists(_spot)) {
-				_sx = _spot.x;
-				_sy = _spot.y;
-				_sd = _spot.depth;
-				instance_destroy(_spot, false); // false: no destroy event, so no drops or XP
-				global.bsTotal -= 1;
-				_obj = _types[irandom(_typeCount - 1)];
-				instance_create_depth(_sx, _sy, _sd, _obj);
-				global.bsTotal += 1;
-				BsTally(_mobTally, object_get_name(_obj));
-				_mobCount += 1;
-			}
+		// Copy a random mob that's already here, at its own position.
+		_src = _mobs[irandom(_mobAvail - 1)];
+		if (instance_exists(_src)) {
+			_obj = _src.object_index;
+			instance_create_depth(_src.x, _src.y, _src.depth, _obj);
+			global.bsTotal += 1;
+			BsTally(_mobTally, object_get_name(_obj));
+			_mobCount += 1;
 		}
 	}
 }
@@ -154,7 +149,7 @@ global.bsSpawning = false;
 
 var _msg = "[Bountiful Spawns] wave: " + string(_resCount) + " natural (" + BsTallyText(_tally) + ")";
 if (global.bsWaveMobs > 0) {
-	if (_typeCount > 0) {
+	if (_mobAvail > 0) {
 		_msg += " | " + string(_mobCount) + " mobs (" + BsTallyText(_mobTally) + ")";
 	} else {
 		_msg += " | no mobs nearby to copy, skipped mobs";
@@ -165,18 +160,16 @@ Trace(_msg);
 ds_map_destroy(_tally);
 ds_map_destroy(_mobTally);
 
-#define BsMobTypes
-// Non-boss critter and enemy types that are active (on screen or near you) right now.
-var _seen = ds_map_create();
+#define BsActiveMobs
+// Non-boss critters and enemies that are active (on screen or near you) right now.
+var _out = [];
 with (parCritter) {
-	if (!object_is_ancestor(object_index, parBoss)) ds_map_set(_seen, object_index, true);
+	if (!object_is_ancestor(object_index, parBoss)) _out[array_length(_out)] = id;
 }
 with (parEnemy) {
-	if (!object_is_ancestor(object_index, parBoss)) ds_map_set(_seen, object_index, true);
+	if (!object_is_ancestor(object_index, parBoss)) _out[array_length(_out)] = id;
 }
-var _types = ds_map_keys(_seen);
-ds_map_destroy(_seen);
-return _types;
+return _out;
 
 #define BsTally(map, name)
 if (ds_map_exists(map, name)) {

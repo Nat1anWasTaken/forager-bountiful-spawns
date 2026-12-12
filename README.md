@@ -5,7 +5,7 @@ A Forager mod that makes things on your islands spawn faster, following the game
 - **Passive:** every time the game naturally spawns a resource, the mod runs a few more natural spawns through the same path the official modding API exposes (`OnResourceSpawn` → `ResourceSpawn(ResourceSnapshot())`). What appears and where is still decided by the game, and when the game's resource cap is reached, the extras stop too.
 - **Spawn wave hotkey (default `G`):** runs several natural spawns at once, plus a few mobs, and prints what came out in the console.
 
-Mobs are an approximation: the modding API has no natural mob spawn call, so the mod borrows a legal tile from the game's natural placement and puts a mob type that currently lives in your world (any non-boss critter or enemy near you) there. If no mobs are nearby, the wave skips mobs.
+Mobs are an approximation: the modding API has no natural mob spawn call, so the mod copies a random non-boss critter or enemy that is active near you and places the copy where that mob stands. If no mobs are nearby, the wave skips mobs.
 
 ## Defaults
 
